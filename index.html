@@ -8,6 +8,7 @@
     <meta property="og:description" content="Внесите блюда с ингредиентами на порцию — программа сама посчитает продукты в нужном количестве." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" />
     <style>
         /* БАЗА СТРАНИЦЫ */
         :root {
@@ -424,19 +425,34 @@
 
         /* кнопки */
         .icon-btn {
-            border: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 30px;
+            height: 30px;
+            border: 1px solid transparent;
             background: transparent;
             cursor: pointer;
-            color: #b08e7c;
+            color: #a08575;
             font-size: 13px;
-            padding: 5px 7px;
-            border-radius: 8px;
-            transition: color 0.2s ease, background 0.2s ease;
+            line-height: 1;
+            padding: 0;
+            border-radius: 50%;
+            transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
         }
 
-        .icon-btn:hover {
+        .icon-btn i {
+            color: inherit;
+            font-size: 13px;
+            pointer-events: none;
+        }
+
+        .icon-btn:hover,
+        .icon-btn:focus-visible {
             color: var(--accent-red);
             background: rgba(180, 51, 51, 0.08);
+            border-color: rgba(180, 51, 51, 0.25);
+            outline: none;
         }
 
         .ghost-btn {
@@ -967,6 +983,10 @@
     <section class="card menu-card">
         <h2>Новогоднее меню</h2>
 
+        <p class="field-caption" style="text-align: center; margin-bottom: 18px;">
+            Каждое блюдо можно <strong>отредактировать</strong> — нажмите на иконку карандаша в его карточке.
+        </p>
+
         <div id="dishesList"></div>
 
         <div class="dish-form-wrap">
@@ -996,6 +1016,11 @@
                 </p>
 
                 <div id="ingredientRows"></div>
+                <datalist id="ingCatalogList"></datalist>
+
+                <p class="field-caption" style="margin: 2px 0 14px;">
+                    Начните вводить название продукта — под полем появятся подсказки из справочника ингредиентов.
+                </p>
 
                 <button type="button" class="ghost-btn small" id="addIngredient">
                     <i class="fa-solid fa-plus"></i> Ещё ингредиент
@@ -1087,6 +1112,8 @@
         const servingsInput = document.getElementById('dishServings');
         const baseInput = document.getElementById('dishBase');
         const resetChecklist = document.getElementById('resetChecklist');
+        const ingCatalogList = document.getElementById('ingCatalogList');
+        const saveDishBtn = document.getElementById('saveDish');
 
         const qrModal = document.getElementById('qrModal');
         const qrCanvas = document.getElementById('qrCanvas');
@@ -1192,6 +1219,37 @@
         if (!Array.isArray(catalog)) catalog = [];
         if (!checks || typeof checks !== 'object') checks = {};
 
+        const PRESET_INGREDIENTS = [
+            'Мука', 'Сахар', 'Соль', 'Сливочное масло', 'Растительное масло', 'Яйца', 'Молоко',
+            'Сливки 33%', 'Сметана', 'Творог', 'Сыр твёрдый', 'Сыр плавленый', 'Майонез',
+            'Куриное филе', 'Говядина', 'Свинина', 'Бекон', 'Колбаса', 'Картофель', 'Морковь',
+            'Лук репчатый', 'Чеснок', 'Помидоры', 'Огурцы', 'Болгарский перец', 'Грибы', 'Капуста',
+            'Свёкла', 'Зелёный горошек', 'Кукуруза консервированная', 'Оливки', 'Маслины', 'Лимон',
+            'Укроп', 'Петрушка', 'Салат листовой', 'Крабовые палочки', 'Красная икра',
+            'Рыба красная', 'Кальмары', 'Креветки', 'Мёд', 'Орехи грецкие', 'Миндаль', 'Изюм',
+            'Чернослив', 'Шоколад', 'Какао', 'Ванильный сахар', 'Разрыхлитель', 'Дрожжи',
+            'Манная крупа', 'Рис', 'Гречка', 'Паста', 'Хлеб', 'Багет', 'Сыр моцарелла',
+            'Сыр пармезан', 'Сыр фета', 'Томатная паста', 'Кетчуп', 'Соевый соус', 'Горчица',
+            'Уксус', 'Коньяк', 'Вино белое', 'Шампанское', 'Вода', 'Бульон куриный', 'Желатин'
+        ];
+
+        (function seedCatalog() {
+            let changed = false;
+            PRESET_INGREDIENTS.forEach(function (name) {
+                const exists = catalog.some(function (n) {
+                    return String(n).toLowerCase() === name.toLowerCase();
+                });
+                if (!exists) {
+                    catalog.push(name);
+                    changed = true;
+                }
+            });
+            if (changed) {
+                catalog.sort(function (a, b) { return a.localeCompare(b, 'ru'); });
+                saveCatalog();
+            }
+        })();
+
         let listOnlyMode = false;
         let listOnlyItems = [];
 
@@ -1265,6 +1323,9 @@
                             '<p class="dish-sub">' + esc(sub) + '</p>' +
                         '</div>' +
                         '<div class="dish-actions">' +
+                            '<button type="button" class="icon-btn" data-action="edit-dish" title="Редактировать блюдо" aria-label="Редактировать блюдо ' + esc(dish.name) + '">' +
+                                '<i class="fa-solid fa-pen"></i>' +
+                            '</button>' +
                             '<label class="switch" title="Учитывать блюдо в списке">' +
                                 '<input type="checkbox" data-action="toggle-dish"' + (dish.enabled === false ? '' : ' checked') + ' />' +
                                 '<span class="track"></span>' +
@@ -1281,6 +1342,14 @@
         }
 
         dishesList.addEventListener('click', function (e) {
+            const editDishBtn = e.target.closest('[data-action="edit-dish"]');
+            if (editDishBtn) {
+                const card = editDishBtn.closest('.dish-card');
+                const dish = dishes.find(function (d) { return d.id === card.dataset.id; });
+                if (dish) openDishForm(dish);
+                return;
+            }
+
             const deleteDishBtn = e.target.closest('[data-action="delete-dish"]');
             if (deleteDishBtn) {
                 const card = deleteDishBtn.closest('.dish-card');
@@ -1504,6 +1573,7 @@
             if (!suggestInput || !suggestItems[index]) return;
             suggestInput.value = suggestItems[index];
             hideSuggest();
+            suggestInput.focus();
         }
 
         function moveSuggest(delta) {
@@ -1527,6 +1597,9 @@
 
         function attachSuggest(input) {
             input.addEventListener('focus', function () { showSuggest(input); });
+            input.addEventListener('click', function () {
+                if (suggestBox.classList.contains('hidden')) showSuggest(input);
+            });
             input.addEventListener('input', function () { showSuggest(input); });
             input.addEventListener('blur', function () { setTimeout(hideSuggest, 120); });
             input.addEventListener('keydown', function (e) {
@@ -1572,18 +1645,43 @@
             return row;
         }
 
+        let editingDishId = null;
+
         function openForm() {
+            editingDishId = null;
             formError.textContent = '';
             form.classList.remove('hidden');
             toggleForm.classList.add('hidden');
+            saveDishBtn.textContent = 'Сохранить блюдо';
             if (!ingRows.children.length) addIngredientRow();
             nameInput.focus();
         }
 
+        function openDishForm(dish) {
+            hideSuggest();
+            editingDishId = dish.id || null;
+            formError.textContent = '';
+            form.classList.remove('hidden');
+            toggleForm.classList.add('hidden');
+            nameInput.value = dish.name || '';
+            baseInput.value = dish.base || 1;
+            servingsInput.value = dish.servings || 1;
+            ingRows.innerHTML = '';
+            (dish.ingredients || []).forEach(function (ing) {
+                addIngredientRow(ing);
+            });
+            if (!ingRows.children.length) addIngredientRow();
+            saveDishBtn.textContent = 'Сохранить изменения';
+            form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            nameInput.focus({ preventScroll: true });
+        }
+
         function closeForm() {
             hideSuggest();
+            editingDishId = null;
             form.classList.add('hidden');
             toggleForm.classList.remove('hidden');
+            saveDishBtn.textContent = 'Сохранить блюдо';
             form.reset();
             baseInput.value = '4';
             servingsInput.value = '4';
@@ -1652,18 +1750,31 @@
 
             ingredients.forEach(function (ing) { rememberIngredient(ing.name); });
 
-            dishes.push({
-                id: makeId(),
-                name: name,
-                base: base,
-                servings: servings,
-                ingredients: ingredients,
-                enabled: true
-            });
+            const wasEditing = !!editingDishId;
+
+            if (editingDishId) {
+                const target = dishes.find(function (d) { return d.id === editingDishId; });
+                if (target) {
+                    target.name = name;
+                    target.base = base;
+                    target.servings = servings;
+                    target.ingredients = ingredients;
+                }
+            } else {
+                dishes.push({
+                    id: makeId(),
+                    name: name,
+                    base: base,
+                    servings: servings,
+                    ingredients: ingredients,
+                    enabled: true
+                });
+            }
 
             saveDishes();
             renderAll();
             closeForm();
+            if (wasEditing) showToast('Блюдо «' + name + '» обновлено', null);
         });
 
         /* ---------- ссылка, перенос меню и QR-код ---------- */
