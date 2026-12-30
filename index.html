@@ -1041,7 +1041,7 @@
         <h2>Список продуктов</h2>
 
         <div class="list-only-banner hidden" id="listOnlyBanner">
-            <span>Открыт только список продуктов по ссылке</span>
+            <span>Открыт список продуктов по ссылке: отмечайте купленное — галочки сохраняются в адресе страницы, ссылку можно отправить обратно</span>
             <button type="button" class="ghost-btn small" id="exitListOnly">Показать меню</button>
         </div>
 
@@ -1067,6 +1067,9 @@
                 </button>
                 <button class="ghost-btn small" id="copyLinkBtn" type="button">
                     <i class="fa-solid fa-link"></i> Копировать ссылку
+                </button>
+                <button class="ghost-btn small hidden" id="copyCheckedBtn" type="button">
+                    <i class="fa-solid fa-check-double"></i> Ссылка с галочками
                 </button>
             </div>
         </div>
@@ -1127,6 +1130,7 @@
         const copyLinkBtn = document.getElementById('copyLinkBtn');
         const listOnlyBanner = document.getElementById('listOnlyBanner');
         const exitListOnly = document.getElementById('exitListOnly');
+        const copyCheckedBtn = document.getElementById('copyCheckedBtn');
 
         function read(key, fallback) {
             try {
@@ -1489,7 +1493,11 @@
                     row.classList.toggle('done', e.target.checked);
                     saveChecks();
                     updateProgress(currentItems());
-                    syncUrl();
+                    if (listOnlyMode) {
+                        try { history.replaceState(null, '', listLink()); } catch (err) { /* слишком длинная ссылка — не критично */ }
+                    } else {
+                        syncUrl();
+                    }
                 });
 
                 shoppingList.appendChild(row);
@@ -1835,7 +1843,8 @@
         function listLink() {
             const items = currentItems();
             return baseUrl() + '#l=' + packPayload({
-                l: items.map(function (i) { return [i.name, i.amount, i.unit]; })
+                l: items.map(function (i) { return [i.name, i.amount, i.unit]; }),
+                c: items.filter(function (i) { return !!checks[i.key]; }).map(function (i) { return i.key; })
             });
         }
 
@@ -1908,11 +1917,27 @@
                     })
                     .filter(function (i) { return i.name; });
 
+                const sharedChecks = {};
+                (Array.isArray(payload.c) ? payload.c : []).forEach(function (k) {
+                    sharedChecks[k] = true;
+                });
+                listOnlyItems.forEach(function (item) {
+                    if (sharedChecks[item.key]) {
+                        checks[item.key] = true;
+                    } else {
+                        delete checks[item.key];
+                    }
+                });
+                saveChecks();
+
                 const menuCard = document.querySelector('.menu-card');
                 if (menuCard) menuCard.classList.add('hidden');
                 if (listOnlyBanner) listOnlyBanner.classList.remove('hidden');
                 if (qrMenuBtn) qrMenuBtn.classList.add('hidden');
                 if (copyLinkBtn) copyLinkBtn.classList.add('hidden');
+                if (copyCheckedBtn) copyCheckedBtn.classList.remove('hidden');
+
+                try { history.replaceState(null, '', listLink()); } catch (err) { /* ignore */ }
             }
         }
 
@@ -1997,6 +2022,7 @@
         if (qrMenuBtn) qrMenuBtn.addEventListener('click', function () { showQr('m'); });
         if (qrListBtn) qrListBtn.addEventListener('click', function () { showQr('l'); });
         if (copyLinkBtn) copyLinkBtn.addEventListener('click', function () { copyToClipboard(menuLink()); });
+        if (copyCheckedBtn) copyCheckedBtn.addEventListener('click', function () { copyToClipboard(listLink()); });
         if (qrCopy) qrCopy.addEventListener('click', function () { copyToClipboard(qrLink.value); });
         if (qrClose) qrClose.addEventListener('click', closeQrModal);
         if (qrModal) {
